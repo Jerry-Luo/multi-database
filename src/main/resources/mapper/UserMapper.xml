@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.multidatabase.mapper.UserMapper">
+
+    <!--
+    =========================================================================
+    通用 SQL（无 databaseId）- 所有数据库共用
+    =========================================================================
+    -->
+
+    <!-- 条件统计：使用标准 CASE WHEN 替代 MySQL 的 IF 函数 -->
+    <select id="countByStatusWithCondition" resultType="int">
+        SELECT COUNT(
+            CASE WHEN status = #{status} AND id >= #{minId} THEN 1 END
+        )
+        FROM t_user
+        WHERE deleted = 0
+    </select>
+
+
+    <!--
+    =========================================================================
+    MySQL 专用 SQL（databaseId="mysql"）
+    =========================================================================
+    -->
+
+    <!-- MySQL: 批量 upsert 使用 ON DUPLICATE KEY UPDATE -->
+    <insert id="batchSaveOrUpdate" databaseId="mysql">
+        INSERT INTO t_user(id, name, email, status, extra, create_time, update_time, deleted)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.name}, #{item.email}, #{item.status}, #{item.extra},
+             #{item.createTime}, #{item.updateTime}, 0)
+        </foreach>
+        ON DUPLICATE KEY UPDATE
+            name = VALUES(name),
+            email = VALUES(email),
+            status = VALUES(status),
+            extra = VALUES(extra),
+            update_time = VALUES(update_time)
+    </insert>
+
+    <!-- MySQL: JSON 字段查询使用 JSON_EXTRACT -->
+    <select id="selectByExtraKey" resultType="com.example.multidatabase.entity.User" databaseId="mysql">
+        SELECT id, name, email, status, extra, create_time, update_time, deleted
+        FROM t_user
+        WHERE deleted = 0
+          AND JSON_UNQUOTE(JSON_EXTRACT(extra, CONCAT('$.', #{key}))) = #{value}
+    </select>
+
+
+    <!--
+    =========================================================================
+    KingbaseES / PostgreSQL 专用 SQL（databaseId="kingbase"）
+    =========================================================================
+    -->
+
+    <!-- KingbaseES: 批量 upsert 使用 ON CONFLICT ... DO UPDATE -->
+    <insert id="batchSaveOrUpdate" databaseId="kingbase">
+        INSERT INTO t_user(id, name, email, status, extra, create_time, update_time, deleted)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.name}, #{item.email}, #{item.status}, #{item.extra}::jsonb,
+             #{item.createTime}, #{item.updateTime}, 0)
+        </foreach>
+        ON CONFLICT (id) DO UPDATE SET
+            name = EXCLUDED.name,
+            email = EXCLUDED.email,
+            status = EXCLUDED.status,
+            extra = EXCLUDED.extra,
+            update_time = EXCLUDED.update_time
+    </insert>
+
+    <!-- KingbaseES: JSON 字段查询使用 ->> 操作符 -->
+    <select id="selectByExtraKey" resultType="com.example.multidatabase.entity.User" databaseId="kingbase">
+        SELECT id, name, email, status, extra, create_time, update_time, deleted
+        FROM t_user
+        WHERE deleted = 0
+          AND extra::jsonb ->> #{key} = #{value}
+    </select>
+
+
+    <!--
+    =========================================================================
+    H2 数据库专用 SQL（databaseId="h2"）- 用于单元测试
+    =========================================================================
+    -->
+
+    <!-- H2: 使用 MERGE INTO 实现 upsert -->
+    <insert id="batchSaveOrUpdate" databaseId="h2">
+        <foreach collection="list" item="item" separator=";">
+            MERGE INTO t_user(id, name, email, status, extra, create_time, update_time, deleted)
+            KEY(id)
+            VALUES(#{item.id}, #{item.name}, #{item.email}, #{item.status}, #{item.extra},
+                   #{item.createTime}, #{item.updateTime}, 0)
+        </foreach>
+    </insert>
+
+    <!-- H2: JSON 字段查询（H2 不支持 JSON 函数，这里使用 LIKE 模拟） -->
+    <select id="selectByExtraKey" resultType="com.example.multidatabase.entity.User" databaseId="h2">
+        SELECT id, name, email, status, extra, create_time, update_time, deleted
+        FROM t_user
+        WHERE deleted = 0
+          AND extra LIKE CONCAT('%"', #{key}, '":"', #{value}, '"%')
+    </select>
+
+</mapper>

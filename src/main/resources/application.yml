@@ -1,0 +1,26 @@
+# 多数据库兼容配置
+# 通过环境变量 DB_TYPE 控制激活的 profile: mysql 或 kingbase
+spring:
+  profiles:
+    active: ${DB_TYPE:mysql}
+
+# MyBatis-Plus 通用配置
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*.xml
+  configuration:
+    # 开启驼峰命名转换
+    map-underscore-to-camel-case: true
+    # 日志输出（开发环境可开启）
+    # log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      # 主键策略：数据库自增
+      id-type: auto
+      # 逻辑删除字段值
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# 日志配置
+logging:
+  level:
+    com.example.multidatabase.mapper: debug

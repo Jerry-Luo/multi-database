@@ -1,0 +1,21 @@
+server:
+  port: 8081
+# KingbaseES V9 数据源配置
+spring:
+  datasource:
+    # KingbaseES 官方驱动
+    # url: jdbc:kingbase8://localhost:54321/app
+    # driver-class-name: com.kingbase8.Driver
+
+    # 或使用 PostgreSQL 兼容模式（KingbaseES V9 完全兼容 PostgreSQL 协议）
+    url: jdbc:postgresql://localhost:5432/app?currentSchema=public
+    username: root
+    password: 12345678
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: KingbaseHikariPool
+      minimum-idle: 5
+      maximum-pool-size: 20
+      idle-timeout: 30000
+      max-lifetime: 1800000
+      connection-timeout: 30000
