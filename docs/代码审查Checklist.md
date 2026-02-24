@@ -195,3 +195,77 @@ _（审查人填写发现的问题和建议）_
 
 **审查人**: _______________
 **审查日期**: _______________
+
+---
+
+## 9. iBatis 2.x 老项目专用检查
+
+> 以下检查项适用于基于 Spring + Struts2 + iBatis 2.x 的老项目
+
+### 9.1 方言文件检查
+
+| 检查项 | 状态 |
+|--------|------|
+| ✅ 方言文件命名是否符合 `{dialect}_{通用文件名}.xml` 规范？ | [ ] |
+| ✅ 方言文件的 `namespace` 是否与通用文件一致？ | [ ] |
+| ✅ 方言文件中的 `statement id` 是否与通用文件完全匹配？ | [ ] |
+| ✅ 方言文件是否只包含差异语句（不重复通用 SQL）？ | [ ] |
+| ❌ 方言文件中是否混入了非当前方言的语法？ | [ ] |
+
+### 9.2 iBatis 2.x XML 语法检查
+
+| 检查项 | 状态 |
+|--------|------|
+| ✅ 参数占位符是否使用 `#value#` 格式（不是 `#{value}`）？ | [ ] |
+| ✅ 动态 SQL 标签是否使用 iBatis 2.x 语法（`<isNotNull>` 而非 `<if>`）？ | [ ] |
+| ✅ `<iterate>` 标签是否正确使用（而非 `<foreach>`）？ | [ ] |
+| ✅ `<selectKey>` 是否在方言覆盖中正确处理了自增 ID？ | [ ] |
+| ❌ 是否在 iBatis 2.x XML 中使用了 MyBatis 3.x 的标签语法？ | [ ] |
+
+### 9.3 MySQL 特有语法排查（iBatis 2.x）
+
+| 检查项 | 状态 |
+|--------|------|
+| ❌ 是否存在未覆盖的 `ON DUPLICATE KEY UPDATE`？ | [ ] |
+| ❌ 是否存在未覆盖的 `LIMIT #offset#, #limit#`（两参数 LIMIT）？ | [ ] |
+| ❌ 是否存在未覆盖的 `SELECT LAST_INSERT_ID()`？ | [ ] |
+| ❌ 是否存在未替换的 `IFNULL()`（应改为 `COALESCE`）？ | [ ] |
+| ❌ 是否存在未替换的 `IF()` 函数（应改为 `CASE WHEN`）？ | [ ] |
+| ❌ 是否存在未覆盖的 `DATE_FORMAT()`？ | [ ] |
+| ❌ 是否存在未覆盖的 `GROUP_CONCAT()`？ | [ ] |
+| ❌ 是否存在未覆盖的 `JSON_EXTRACT()`？ | [ ] |
+
+### 9.4 Spring 配置检查
+
+| 检查项 | 状态 |
+|--------|------|
+| ✅ `applicationContext.xml` 是否使用 `DialectSqlMapClientFactoryBean`？ | [ ] |
+| ✅ `mappingLocations` 是否配置了正确的通配符路径？ | [ ] |
+| ✅ `sqlMapConfig.xml` 中的 `<sqlMap>` 引用是否与 `mappingLocations` 不冲突？ | [ ] |
+| ✅ 数据源属性文件是否区分 MySQL 和 KingbaseES？ | [ ] |
+
+### 9.5 iBatis 2.x 排查命令
+
+```bash
+# 查找 MySQL 特有语法
+grep -rn "ON DUPLICATE KEY" --include="*.xml" src/
+grep -rn "LAST_INSERT_ID" --include="*.xml" src/
+grep -rn "IFNULL\b" --include="*.xml" src/
+grep -rn "IF(" --include="*.xml" src/
+grep -rn "DATE_FORMAT" --include="*.xml" src/
+grep -rn "GROUP_CONCAT" --include="*.xml" src/
+grep -rn "JSON_EXTRACT" --include="*.xml" src/
+
+# 验证方言文件 namespace 一致性
+for f in src/main/resources/sqlmap/postgresql_*.xml; do
+    base=$(basename "$f" | sed 's/^postgresql_//')
+    echo "=== $base ==="
+    grep 'namespace=' "src/main/resources/sqlmap/$base" 2>/dev/null
+    grep 'namespace=' "$f"
+done
+
+# 检查是否误用了 MyBatis 3.x 语法
+grep -rn "#{" --include="*.xml" src/     # 应该是 #value# 格式
+grep -rn "<if " --include="*.xml" src/    # 应该是 <isNotNull> 等
+grep -rn "<foreach" --include="*.xml" src/ # 应该是 <iterate>
+```

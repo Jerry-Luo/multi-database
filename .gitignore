@@ -1,3 +1,7 @@
 .claude/
 .idea/
 target/
+.classpath
+.factorypath
+.project
+.settings/

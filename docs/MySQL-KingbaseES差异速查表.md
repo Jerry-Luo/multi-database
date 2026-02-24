@@ -224,3 +224,76 @@ FROM user;
 | 使用了 `DATE_FORMAT()` | ❌ 需要 databaseId |
 | 使用了 `GROUP_CONCAT()` | ❌ 需要 databaseId |
 | 表名是保留字（如 user） | ❌ 需要引号处理 |
+
+---
+
+## 6. iBatis 2.x 动态 SQL 标签对照
+
+> 老项目（iBatis 2.x）使用与 MyBatis 3.x 完全不同的动态 SQL 标签体系。以下为编写方言覆盖文件时的参考。
+
+### 6.1 标签对照表
+
+| iBatis 2.x | MyBatis 3.x | 说明 |
+|------------|-------------|------|
+| `<dynamic prepend="WHERE">` | `<where>` | 动态 WHERE 子句 |
+| `<isNotNull property="x">` | `<if test="x != null">` | 非空判断 |
+| `<isNotEmpty property="x">` | `<if test="x != null and x != ''">` | 非空非空字符串 |
+| `<isNull property="x">` | `<if test="x == null">` | 空值判断 |
+| `<isEmpty property="x">` | `<if test="x == null or x == ''">` | 空值或空字符串 |
+| `<isEqual property="x" compareValue="1">` | `<if test="x == 1">` | 等值判断 |
+| `<isNotEqual property="x" compareValue="1">` | `<if test="x != 1">` | 不等判断 |
+| `<isGreaterThan property="x" compareValue="0">` | `<if test="x > 0">` | 大于 |
+| `<iterate property="list" conjunction=",">` | `<foreach collection="list" separator=",">` | 遍历集合 |
+| `#value#` | `#{value}` | 参数占位符 |
+| `$value$` | `${value}` | 字符串替换（不安全） |
+
+### 6.2 iBatis 2.x 方言覆盖中的动态 SQL 示例
+
+```xml
+<!-- 通用文件（MySQL 语法） -->
+<select id="searchUsers" parameterClass="map" resultClass="User">
+    SELECT id, name, DATE_FORMAT(create_time, '%Y-%m-%d') AS create_date
+    FROM t_user
+    <dynamic prepend="WHERE">
+        <isNotEmpty prepend="AND" property="name">
+            name LIKE CONCAT('%', #name#, '%')
+        </isNotEmpty>
+        <isNotNull prepend="AND" property="status">
+            status = #status#
+        </isNotNull>
+        <isNotNull prepend="AND" property="startDate">
+            create_time >= #startDate#
+        </isNotNull>
+    </dynamic>
+    ORDER BY create_time DESC
+    LIMIT #offset#, #limit#
+</select>
+
+<!-- postgresql 覆盖 -->
+<select id="searchUsers" parameterClass="map" resultClass="User">
+    SELECT id, name, TO_CHAR(create_time, 'YYYY-MM-DD') AS create_date
+    FROM t_user
+    <dynamic prepend="WHERE">
+        <isNotEmpty prepend="AND" property="name">
+            name LIKE '%' || #name# || '%'
+        </isNotEmpty>
+        <isNotNull prepend="AND" property="status">
+            status = #status#
+        </isNotNull>
+        <isNotNull prepend="AND" property="startDate">
+            create_time >= #startDate#
+        </isNotNull>
+    </dynamic>
+    ORDER BY create_time DESC
+    LIMIT #limit# OFFSET #offset#
+</select>
+```
+
+### 6.3 iBatis 2.x 特有的数据库差异点
+
+| 场景 | MySQL (iBatis 2.x) | PostgreSQL (iBatis 2.x) | 说明 |
+|------|---------------------|------------------------|------|
+| 自增 ID | `<selectKey>SELECT LAST_INSERT_ID()</selectKey>` | `<selectKey>SELECT currval('seq')</selectKey>` | 方言覆盖 |
+| 分页 | `LIMIT #offset#, #limit#` | `LIMIT #limit# OFFSET #offset#` | 参数顺序不同 |
+| LIKE 拼接 | `CONCAT('%', #name#, '%')` | `'%' \|\| #name# \|\| '%'` | 或统一用 CONCAT |
+| 类型转换参数 | `#value:VARCHAR#` | `#value:VARCHAR#` | ✅ 通用 |
